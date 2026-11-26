@@ -1,0 +1,21 @@
+# Xcode & Build Artifacts
+*.xcodeproj
+*.xcworkspace
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Code Signing & Certificates (NEVER commit)
+*.p12
+*.mobileprovision
+*.cer
+*.certSigningRequest
+
+# macOS & Editor
+.DS_Store
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+.vscode/
