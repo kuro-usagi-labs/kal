@@ -2,6 +2,7 @@ import SwiftUI
 
 struct YouTubeRoutineSetupSheet: View {
     let initialRoutine: YouTubeUploadRoutine
+    let generationChannelName: String?
     let onSave: (YouTubeUploadRoutine, Bool) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -18,9 +19,11 @@ struct YouTubeRoutineSetupSheet: View {
 
     init(
         initialRoutine: YouTubeUploadRoutine,
+        generationChannelName: String? = nil,
         onSave: @escaping (YouTubeUploadRoutine, Bool) -> Void
     ) {
         self.initialRoutine = initialRoutine
+        self.generationChannelName = generationChannelName
         self.onSave = onSave
         _defaultFormat = State(initialValue: initialRoutine.defaultFormat)
         _frequency = State(initialValue: initialRoutine.frequency)
@@ -51,7 +54,7 @@ struct YouTubeRoutineSetupSheet: View {
                             Text("Atur Pola Upload Kamu")
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(AppColors.textPrimary)
-                            Text("Kala akan menjadwalkan pengingat otomatis sesuai frekuensi dan jam tayang yang kamu tentukan.")
+                            Text("Frekuensi dan jam ini dipakai sebagai template bersama dan untuk pengingat rutin.")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(AppColors.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -225,10 +228,10 @@ struct YouTubeRoutineSetupSheet: View {
 
                         Toggle(isOn: $autoGenerate7Days) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Otomatis Buat Slot 7 Hari ke Depan")
+                                Text("Buat Slot untuk 7 Hari ke Depan")
                                     .font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(AppColors.textPrimary)
-                                Text("Langsung isi daftar upload beserta ceklis pra-upload")
+                                Text("Tujuan slot · \(generationChannelName ?? "Tanpa Channel")")
                                     .font(AppTypography.caption)
                                     .foregroundStyle(AppColors.textSecondary)
                             }

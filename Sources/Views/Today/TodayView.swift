@@ -16,13 +16,26 @@ struct TodayView: View {
     )
     private var pinnedNotes: [ReminderNote]
 
+    @Query(sort: \YouTubeSlot.publishDate) private var youtubeSlots: [YouTubeSlot]
+    @Query private var channels: [YouTubeChannel]
+    @Query(sort: \SavingsGoal.createdAt, order: .reverse) private var savingsGoals: [SavingsGoal]
+
     @Namespace private var catNamespace
+    @State private var referenceDate = Date.now
     @State private var viewModel = TodayViewModel()
     private let notesViewModel = NotesViewModel()
     private let reflectionViewModel = ReflectionViewModel()
-    private var overdueItems: [ScheduleItem] { viewModel.overdueItems(from: allSchedules) }
+
+    private var overdueItems: [ScheduleItem] { viewModel.overdueItems(from: allSchedules, referenceDate: referenceDate) }
     private var selectedDayItems: [ScheduleItem] { viewModel.itemsForSelectedDate(from: allSchedules) }
     private var completedCount: Int { selectedDayItems.filter(\.isCompleted).count }
+
+    private var nextUpload: YouTubeSlot? {
+        let queue = youtubeSlots.filter { !$0.isPublished }
+        return queue.first { $0.publishDate >= Date.now } ?? queue.last
+    }
+    private var currentGoal: SavingsGoal? { savingsGoals.first { !$0.isComplete } }
+
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             AppColors.bgSecondary.ignoresSafeArea()
@@ -54,6 +67,13 @@ struct TodayView: View {
                 if !pinnedNotes.isEmpty && viewModel.isViewingToday && !viewModel.hasActiveFilters {
                     pinnedNotesSection
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                }
+
+                if nextUpload != nil || currentGoal != nil {
+                    focusSection
+                        .listRowInsets(EdgeInsets(top: 6, leading: AppSpacing.pageHorizontal, bottom: 12, trailing: AppSpacing.pageHorizontal))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                 }
@@ -112,7 +132,13 @@ struct TodayView: View {
         }
         .task { await viewModel.refreshNotificationStatus() }
         .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active { Task { await viewModel.refreshNotificationStatus() } }
+            if newPhase == .active {
+                referenceDate = .now
+                Task { await viewModel.refreshNotificationStatus() }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            referenceDate = .now
         }
         .sheet(isPresented: $viewModel.isShowingAddSheet) {
             AddScheduleSheet { title, date, category, repeatRule, notes, offsets in
@@ -295,6 +321,62 @@ struct TodayView: View {
         .buttonStyle(KalaTactileButtonStyle(pressedScale: 0.96))
     }
 
+    private var focusSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Dalam Pantauan").kalaSectionHeader()
+
+            if let slot = nextUpload {
+                let channelName = channels.first { $0.id == slot.channelID }?.name ?? "Tanpa Channel"
+                focusButton(
+                    title: slot.videoTitle,
+                    subtitle: "\(channelName) · \(KalaDateFormatters.dateTimeShort.string(from: slot.publishDate))",
+                    symbol: "play.rectangle.fill",
+                    tint: AppColors.accentYouTube
+                ) {
+                    router.youtubeSlotID = slot.id
+                    router.selectedTab = .youtube
+                }
+            }
+
+            if let goal = currentGoal {
+                focusButton(
+                    title: goal.title,
+                    subtitle: "Sisa tabungan \(Rupiah.formatted(goal.remaining))",
+                    symbol: "target",
+                    tint: AppColors.accentGoal
+                ) {
+                    router.savingsGoalID = goal.persistentModelID
+                    router.selectedTab = .goals
+                }
+            }
+        }
+    }
+
+    private func focusButton(
+        title: String, subtitle: String, symbol: String, tint: Color, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
+                    .frame(width: 36, height: 36)
+                    .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.headline).foregroundStyle(AppColors.textPrimary)
+                    Text(subtitle).font(.caption).foregroundStyle(AppColors.textSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppColors.textSecondary)
+                    .accessibilityHidden(true)
+            }
+            .kalaCard()
+        }
+        .buttonStyle(KalaTactileButtonStyle(pressedScale: 0.98))
+    }
+
     private var pinnedNotesSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Catatan Di-pin").kalaSectionHeader().padding(.horizontal, AppSpacing.pageHorizontal)
@@ -338,9 +420,16 @@ struct TodayView: View {
 }
 
 #Preview {
-    let schema = Schema([ScheduleItem.self, YouTubeSlot.self, ReminderNote.self, ActivityFeedback.self])
+    let schema = KalaApp.schema
     let container = try? ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
     Group {
-        if let container { TodayView().environment(AppRouter()).modelContainer(container) } else { Text("Preview tidak tersedia") }
+        if let container {
+            TodayView()
+                .modelContainer(container)
+                .environment(AppRouter())
+                .environment(AppSettingsStore())
+        } else {
+            Text("Preview tidak tersedia")
+        }
     }
 }

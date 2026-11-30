@@ -3,6 +3,7 @@ import UIKit
 
 struct YouTubeSlotCardView: View {
     let slot: YouTubeSlot
+    let channelName: String
     let onTapCard: () -> Void
     let onStartFocus: () -> Void
     let onToggleChecklistItem: (UUID) -> Void
@@ -15,6 +16,7 @@ struct YouTubeSlotCardView: View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let now = context.date
             let isCritical = slot.isInCriticalWindow(referenceDate: now)
+            let isOverdue = !slot.isPublished && slot.publishDate <= now
 
             VStack(alignment: .leading, spacing: 14) {
                 // Header
@@ -54,43 +56,45 @@ struct YouTubeSlotCardView: View {
                         }
                     } else {
                         HStack(spacing: 4) {
-                            Image(systemName: isCritical ? "exclamationmark.triangle.fill" : "clock.fill")
+                            Image(systemName: isCritical || isOverdue ? "exclamationmark.triangle.fill" : "clock.fill")
                                 .font(.system(size: 11))
                                 .symbolEffect(.pulse, isActive: isCritical)
                             Text(KalaDateFormatters.countdownText(until: slot.publishDate, now: now))
                                 .font(.system(size: 12, weight: isCritical ? .semibold : .medium).monospacedDigit())
                                 .contentTransition(.numericText())
                         }
-                        .foregroundStyle(isCritical ? AppColors.accentYouTube : AppColors.textSecondary)
+                        .foregroundStyle(isCritical || isOverdue ? AppColors.accentYouTube : AppColors.textSecondary)
                     }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    HapticService.selection()
-                    onTapCard()
-                }
-
-                // Title & Scheduled Date
                 HStack(alignment: .top, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(slot.videoTitle)
-                            .font(AppTypography.youtubeCardTitle)
-                            .foregroundStyle(AppColors.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        HStack(spacing: 5) {
-                            Image(systemName: "calendar.badge.clock").font(.system(size: 11))
-                            Text("Target tayang: \(KalaDateFormatters.dateTimeShort.string(from: slot.publishDate))")
+                    Button(action: onTapCard) {
+                        HStack(alignment: .top, spacing: 12) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(channelName)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(AppColors.textSecondary)
+                                Text(slot.videoTitle)
+                                    .font(AppTypography.youtubeCardTitle)
+                                    .foregroundStyle(AppColors.textPrimary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Label(
+                                    "Target tayang \(KalaDateFormatters.dateTimeShort.string(from: slot.publishDate))",
+                                    systemImage: "calendar.badge.clock"
+                                )
                                 .font(AppTypography.caption)
+                                .foregroundStyle(AppColors.textSecondary)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppColors.textSecondary)
+                                .accessibilityHidden(true)
                         }
-                        .foregroundStyle(AppColors.textSecondary)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        HapticService.selection()
-                        onTapCard()
-                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edit jadwal upload")
 
                     if !slot.isPublished {
                         Button {
@@ -100,7 +104,7 @@ struct YouTubeSlotCardView: View {
                             Image(systemName: "timer")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(AppColors.textSecondary)
-                                .frame(width: 30, height: 30)
+                                .frame(width: 44, height: 44)
                                 .background(AppColors.accentSoftGray)
                                 .clipShape(Circle())
                         }
@@ -138,7 +142,9 @@ struct YouTubeSlotCardView: View {
                                 .font(.system(size: 11))
                                 .foregroundStyle(AppColors.accentSuccess)
                         }
-                        Text("\(slot.completedChecklistCount)/\(slot.checklist.count) persiapan selesai")
+                        Text(slot.checklist.isEmpty
+                            ? "Tanpa checklist persiapan"
+                            : "\(slot.completedChecklistCount)/\(slot.checklist.count) persiapan selesai")
                             .font(AppTypography.caption)
                             .contentTransition(.numericText())
                             .foregroundStyle(slot.isChecklistComplete ? AppColors.accentSuccess : AppColors.textSecondary)
@@ -161,6 +167,7 @@ struct YouTubeSlotCardView: View {
                                         .multilineTextAlignment(.leading)
                                     Spacer()
                                 }
+                                .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(KalaTactileButtonStyle(pressedScale: 0.98))
@@ -177,8 +184,10 @@ struct YouTubeSlotCardView: View {
                 if slot.isPublished {
                     Button(action: onReopen) {
                         HStack(spacing: 6) {
-                            Image(systemName: "arrow.uturn.backward").font(.system(size: 12, weight: .semibold))
-                            Text("Kembalikan ke Mendatang").font(.system(size: 13, weight: .semibold))
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text("Kembalikan ke Antrean")
+                                .font(.system(size: 13, weight: .semibold))
                         }
                         .foregroundStyle(AppColors.textSecondary)
                         .frame(maxWidth: .infinity).padding(.vertical, 10)
@@ -246,6 +255,16 @@ struct YouTubeSlotCardView: View {
         hookText: "Jangan pernah buka pintu merah di menit ke-3!",
         tagsText: "#roblox #shorts #drama"
     )
-    YouTubeSlotCardView(slot: slot, onTapCard: {}, onStartFocus: {}, onToggleChecklistItem: { _ in }, onMarkPublished: {}, onReopen: {})
-        .padding(20).background(AppColors.bgSecondary)
+
+    YouTubeSlotCardView(
+        slot: slot,
+        channelName: "Kala",
+        onTapCard: {},
+        onStartFocus: {},
+        onToggleChecklistItem: { _ in },
+        onMarkPublished: {},
+        onReopen: {}
+    )
+    .padding(20)
+    .background(AppColors.bgSecondary)
 }

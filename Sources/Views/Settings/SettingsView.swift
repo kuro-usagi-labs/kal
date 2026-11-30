@@ -155,7 +155,7 @@ struct SettingsView: View {
                             .kalaSectionHeader()
 
                         VStack(spacing: 10) {
-                            Text("Simpan seluruh jadwal, slot YouTube, catatan, dan refleksi ke file JSON agar aman saat re-sign atau pindah perangkat.")
+                            Text("Cadangkan jadwal, channel dan slot YouTube, catatan, refleksi, target dan setoran tabungan, serta wishlist ke file JSON.")
                                 .font(AppTypography.caption)
                                 .foregroundStyle(AppColors.textSecondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,9 +206,11 @@ struct SettingsView: View {
                             .font(AppTypography.caption)
                             .foregroundStyle(AppColors.textSecondary)
                         Spacer()
-                        Text("v2.0.0")
-                            .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(AppColors.textMuted)
+                        if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                            Text("v\(version)")
+                                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                                .foregroundStyle(AppColors.textMuted)
+                        }
                     }
                     .padding(.top, 4)
                 }
@@ -230,7 +232,7 @@ struct SettingsView: View {
                 isPresented: $isExporting,
                 document: exportDocument,
                 contentType: .json,
-                defaultFilename: "Kala-Backup-v2"
+                defaultFilename: "Kala-Backup-v\(KalaBackupPayload.currentVersion)"
             ) { result in
                 switch result {
                 case .success:
@@ -282,10 +284,20 @@ struct SettingsView: View {
             do {
                 let data = try Data(contentsOf: url)
                 let summary = try DataExportService.importJSON(from: data, into: modelContext)
+                let addedRecords = [
+                    (summary.schedulesAdded, "jadwal"),
+                    (summary.youtubeChannelsAdded, "channel YouTube"),
+                    (summary.youtubeSlotsAdded, "slot YouTube"),
+                    (summary.notesAdded, "catatan"),
+                    (summary.feedbacksAdded, "refleksi"),
+                    (summary.savingsGoalsAdded, "target tabungan"),
+                    (summary.savingsDepositsAdded, "setoran tabungan"),
+                    (summary.wishlistItemsAdded, "item wishlist")
+                ].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
                 HapticService.success()
                 showAlert(
                     title: "Impor Selesai",
-                    message: "Berhasil menambahkan \(summary.totalAdded) data baru (\(summary.schedulesAdded) jadwal, \(summary.youtubeSlotsAdded) slot YouTube, \(summary.notesAdded) catatan, \(summary.feedbacksAdded) refleksi)."
+                    message: addedRecords.isEmpty ? "Tidak ada data baru." : "Berhasil menambahkan \(summary.totalAdded) data baru (\(addedRecords))."
                 )
             } catch {
                 HapticService.warning()

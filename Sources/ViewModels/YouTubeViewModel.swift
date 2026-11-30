@@ -3,10 +3,22 @@ import Observation
 import SwiftData
 
 enum YouTubeFilterSegment: String, CaseIterable, Identifiable {
-    case upcoming = "Mendatang"
+    case upcoming = "Antrean"
     case published = "Sudah Tayang"
 
     var id: String { rawValue }
+}
+
+struct YouTubeSlotDraft {
+    let title: String
+    let format: VideoFormat
+    let publishDate: Date
+    let notes: String
+    let hook: String
+    let description: String
+    let tags: String
+    let checklist: [ChecklistItem]
+    let channelID: UUID?
 }
 
 @MainActor
@@ -20,6 +32,9 @@ final class YouTubeViewModel {
     var editingSlot: YouTubeSlot?
     var focusSession: FocusSessionContext?
     var feedbackPrompt: FeedbackPromptContext?
+
+    var errorMessage: String?
+    private var pendingAlertUpdates: [UUID: Task<Void, Never>] = [:]
 
     private let alertEngine: YouTubeAlertEngine
 
@@ -83,13 +98,15 @@ final class YouTubeViewModel {
     func generateSlotsForNextSevenDays(
         routine: YouTubeUploadRoutine,
         existingSlots: [YouTubeSlot],
+        channelID: UUID?,
         in context: ModelContext
     ) -> Int {
         guard routine.isConfigured, !routine.uploadTimes.isEmpty else { return 0 }
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         let now = Date.now
-        var createdCount = 0
+        var createdSlots: [YouTubeSlot] = []
+        var usedDates = existingSlots.filter { $0.channelID == channelID }.map(\.publishDate)
 
         for dayOffset in 0..<7 {
             guard let day = calendar.date(byAdding: .day, value: dayOffset, to: today) else { continue }
@@ -104,7 +121,7 @@ final class YouTubeViewModel {
             for timeSlot in routine.uploadTimes {
                 let publishDate = timeSlot.asDate(on: day, calendar: calendar)
                 guard publishDate > now else { continue }
-                let alreadyExists = existingSlots.contains { abs($0.publishDate.timeIntervalSince(publishDate)) < 300 }
+                let alreadyExists = usedDates.contains { abs($0.timeIntervalSince(publishDate)) < 300 }
                 guard !alreadyExists else { continue }
 
                 let dayLabel = KalaDateFormatters.headerDate.string(from: day).capitalized
@@ -113,60 +130,42 @@ final class YouTubeViewModel {
                     format: routine.defaultFormat,
                     publishDate: publishDate,
                     status: .draft,
-                    checklist: ChecklistItem.defaultYouTubeChecklist(for: routine.defaultFormat)
+                    checklist: ChecklistItem.defaultYouTubeChecklist(for: routine.defaultFormat),
+                    channelID: channelID
                 )
                 context.insert(slot)
-                createdCount += 1
-                Task { await alertEngine.syncStatusAndAlerts(for: slot) }
+                createdSlots.append(slot)
+                usedDates.append(publishDate)
             }
         }
 
-        if createdCount > 0 {
-            try? context.save()
-            HapticService.success()
-        }
-        return createdCount
+        guard !createdSlots.isEmpty, save(in: context) else { return 0 }
+        HapticService.success()
+        createdSlots.forEach { refreshAlerts(for: $0) }
+        return createdSlots.count
     }
 
-    func addSlot(
-        videoTitle: String, format: VideoFormat, publishDate: Date, notes: String,
-        hookText: String, descriptionText: String, tagsText: String,
-        checklist: [ChecklistItem], in context: ModelContext
-    ) {
-        let trimmed = videoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { HapticService.warning(); return }
+    func saveSlot(_ draft: YouTubeSlotDraft, replacing slot: YouTubeSlot? = nil, in context: ModelContext) -> Bool {
+        let title = draft.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return false }
 
-        let validChecklist = checklist.isEmpty ? ChecklistItem.defaultYouTubeChecklist(for: format) : checklist
-        let slot = YouTubeSlot(
-            videoTitle: trimmed, format: format, publishDate: publishDate, status: .draft,
-            checklist: validChecklist, notes: notes, hookText: hookText,
-            descriptionText: descriptionText, tagsText: tagsText
-        )
-        context.insert(slot)
-        try? context.save()
+        let entry = slot ?? YouTubeSlot(videoTitle: title, publishDate: draft.publishDate, checklist: [])
+        entry.videoTitle = title
+        entry.format = draft.format
+        entry.publishDate = draft.publishDate
+        entry.notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.hookText = draft.hook.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.descriptionText = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.tagsText = draft.tags.trimmingCharacters(in: .whitespacesAndNewlines)
+        entry.checklist = draft.checklist
+        entry.channelID = draft.channelID
+        entry.refreshChecklistStatus()
+        if slot == nil { context.insert(entry) }
+
+        guard save(in: context, reportsError: false) else { return false }
         HapticService.success()
-        Task { await alertEngine.syncStatusAndAlerts(for: slot); try? context.save() }
-    }
-
-    func updateSlot(
-        _ slot: YouTubeSlot, videoTitle: String, format: VideoFormat, publishDate: Date,
-        notes: String, hookText: String, descriptionText: String, tagsText: String,
-        checklist: [ChecklistItem], in context: ModelContext
-    ) {
-        let trimmed = videoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { HapticService.warning(); return }
-
-        slot.videoTitle = trimmed
-        slot.format = format
-        slot.publishDate = publishDate
-        slot.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        slot.hookText = hookText.trimmingCharacters(in: .whitespacesAndNewlines)
-        slot.descriptionText = descriptionText.trimmingCharacters(in: .whitespacesAndNewlines)
-        slot.tagsText = tagsText.trimmingCharacters(in: .whitespacesAndNewlines)
-        slot.checklist = checklist
-        try? context.save()
-        HapticService.success()
-        Task { await alertEngine.syncStatusAndAlerts(for: slot); try? context.save() }
+        refreshAlerts(for: entry)
+        return true
     }
 
     func toggleChecklistItem(_ checklistItemID: UUID, on slot: YouTubeSlot, in context: ModelContext) {
@@ -174,8 +173,10 @@ final class YouTubeViewModel {
         var updated = slot.checklist
         updated[index].isDone.toggle()
         slot.checklist = updated
+        slot.refreshChecklistStatus()
+        guard save(in: context) else { return }
         HapticService.impactMedium()
-        Task { await alertEngine.syncStatusAndAlerts(for: slot); try? context.save() }
+        refreshAlerts(for: slot)
     }
 
     func markAsPublished(
@@ -184,10 +185,11 @@ final class YouTubeViewModel {
         settings: AppSettingsStore,
         in context: ModelContext
     ) {
+        guard !slot.isPublished else { return }
         slot.status = .published
         slot.publishedAt = .now
-        alertEngine.cancelAllAlerts(for: slot.id)
-        try? context.save()
+        guard save(in: context) else { return }
+        cancelAlerts(for: slot.id)
         HapticService.success()
 
         let currentStreak = consecutiveUploadDays(from: allSlots)
@@ -204,16 +206,58 @@ final class YouTubeViewModel {
 
     func reopenSlot(_ slot: YouTubeSlot, in context: ModelContext) {
         slot.publishedAt = nil
-        slot.status = slot.isChecklistComplete ? .ready : (slot.completedChecklistCount > 0 ? .inProgress : .draft)
-        try? context.save()
+        slot.status = .draft
+        slot.refreshChecklistStatus()
+        guard save(in: context) else { return }
         HapticService.selection()
-        Task { await alertEngine.syncStatusAndAlerts(for: slot); try? context.save() }
+        refreshAlerts(for: slot)
     }
 
-    func deleteSlot(_ slot: YouTubeSlot, in context: ModelContext) {
-        alertEngine.cancelAllAlerts(for: slot.id)
+    @discardableResult
+    func deleteSlot(_ slot: YouTubeSlot, in context: ModelContext, reportsError: Bool = true) -> Bool {
+        let id = slot.id
         context.delete(slot)
-        try? context.save()
+        guard save(in: context, reportsError: reportsError) else { return false }
+        cancelAlerts(for: id)
         HapticService.warning()
+        return true
+    }
+
+    private func save(in context: ModelContext, reportsError: Bool = true) -> Bool {
+        do {
+            try context.save()
+            return true
+        } catch {
+            context.rollback()
+            if reportsError {
+                errorMessage = "Perubahan jadwal gagal disimpan. Coba lagi."
+            }
+            return false
+        }
+    }
+
+    private func refreshAlerts(for slot: YouTubeSlot) {
+        let id = slot.id
+        let previous = pendingAlertUpdates[id]
+        previous?.cancel()
+        pendingAlertUpdates[id] = Task { [weak self] in
+            await previous?.value
+            guard !Task.isCancelled, let self else { return }
+            await alertEngine.syncAlerts(for: slot)
+            if !Task.isCancelled {
+                pendingAlertUpdates[id] = nil
+            }
+        }
+    }
+
+    private func cancelAlerts(for id: UUID) {
+        let previous = pendingAlertUpdates[id]
+        previous?.cancel()
+        pendingAlertUpdates[id] = Task { [weak self] in
+            await previous?.value
+            guard !Task.isCancelled, let self else { return }
+            alertEngine.cancelAllAlerts(for: id)
+            pendingAlertUpdates[id] = nil
+        }
     }
 }

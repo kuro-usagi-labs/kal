@@ -2,8 +2,9 @@ import SwiftUI
 
 struct AddYouTubeSlotSheet: View {
     let existingSlot: YouTubeSlot?
-    let onSave: (String, VideoFormat, Date, String, String, String, String, [ChecklistItem]) -> Void
-    var onDelete: (() -> Void)? = nil
+    let channels: [YouTubeChannel]
+    let onSave: (YouTubeSlotDraft) -> Bool
+    var onDelete: (() -> Bool)? = nil
 
     @Environment(\.dismiss) private var dismiss
     @Namespace private var formatNamespace
@@ -18,16 +19,23 @@ struct AddYouTubeSlotSheet: View {
     @State private var checklist: [ChecklistItem]
     @State private var hasEditedChecklist = false
     @State private var newChecklistTitle = ""
+    @State private var channelID: UUID?
+    @State private var confirmsDeletion = false
+    @State private var showsSaveError = false
 
     init(
         existingSlot: YouTubeSlot? = nil,
-        onSave: @escaping (String, VideoFormat, Date, String, String, String, String, [ChecklistItem]) -> Void,
-        onDelete: (() -> Void)? = nil
+        channels: [YouTubeChannel],
+        initialChannelID: UUID? = nil,
+        onSave: @escaping (YouTubeSlotDraft) -> Bool,
+        onDelete: (() -> Bool)? = nil
     ) {
         self.existingSlot = existingSlot
         self.onSave = onSave
         self.onDelete = onDelete
         let initialFormat = existingSlot?.format ?? .shorts
+        self.channels = channels
+        _channelID = State(initialValue: existingSlot == nil ? initialChannelID : existingSlot?.channelID)
         _videoTitle = State(initialValue: existingSlot?.videoTitle ?? "")
         _format = State(initialValue: initialFormat)
         _publishDate = State(initialValue: existingSlot?.publishDate ?? Date.now.addingTimeInterval(14400))
@@ -48,6 +56,18 @@ struct AddYouTubeSlotSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     formSection(title: "Judul Video") {
                         styledTextField("Contoh: Shorts Tutorial Cepat #12", text: $videoTitle)
+                    }
+
+                    if !channels.isEmpty {
+                        formSection(title: "Channel") {
+                            Picker("Channel", selection: $channelID) {
+                                Text("Tanpa Channel").tag(nil as UUID?)
+                                ForEach(channels) { channel in
+                                    Text(channel.name).tag(Optional(channel.id))
+                                }
+                            }
+                            .tint(AppColors.textPrimary)
+                        }
                     }
 
                     formSection(title: "Format Video") {
@@ -167,8 +187,12 @@ struct AddYouTubeSlotSheet: View {
                     }
 
                     Button {
-                        onSave(videoTitle, format, publishDate, notes, hookText, descriptionText, tagsText, checklist)
-                        dismiss()
+                        let saved = onSave(YouTubeSlotDraft(
+                            title: videoTitle, format: format, publishDate: publishDate, notes: notes,
+                            hook: hookText, description: descriptionText, tags: tagsText,
+                            checklist: checklist, channelID: channelID
+                        ))
+                        if saved { dismiss() } else { showsSaveError = true }
                     } label: {
                         Text(existingSlot == nil ? "Simpan Jadwal Upload" : "Perbarui Slot Upload")
                     }
@@ -176,10 +200,9 @@ struct AddYouTubeSlotSheet: View {
                     .disabled(!canSave)
                     .padding(.top, 4)
 
-                    if let onDelete, existingSlot != nil {
+                    if onDelete != nil {
                         Button(role: .destructive) {
-                            onDelete()
-                            dismiss()
+                            confirmsDeletion = true
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "trash").font(.system(size: 14, weight: .semibold))
@@ -198,6 +221,14 @@ struct AddYouTubeSlotSheet: View {
             .background(AppColors.bgPrimary)
             .navigationTitle(existingSlot == nil ? "Jadwal Upload Baru" : "Edit Slot Upload")
             .navigationBarTitleDisplayMode(.inline)
+            .confirmationDialog("Hapus jadwal ini?", isPresented: $confirmsDeletion, titleVisibility: .visible) {
+                Button("Hapus Jadwal", role: .destructive) {
+                    if onDelete?() == true { dismiss() } else { showsSaveError = true }
+                }
+            }
+            .alert("Perubahan gagal disimpan", isPresented: $showsSaveError) {
+                Button("OK", role: .cancel) {}
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Batal") { dismiss() }.foregroundStyle(AppColors.textSecondary)
@@ -236,5 +267,5 @@ struct AddYouTubeSlotSheet: View {
 }
 
 #Preview {
-    AddYouTubeSlotSheet { _, _, _, _, _, _, _, _ in }
+    AddYouTubeSlotSheet(channels: []) { _ in true }
 }

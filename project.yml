@@ -24,6 +24,9 @@ targets:
       - path: Resources
         excludes:
           - "Info.plist"
+    scheme:
+      testTargets:
+        - KalaAppTests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kala.lifeorganizer
@@ -36,3 +39,15 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         ENABLE_BITCODE: NO
+
+  KalaAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: KalaApp
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.kala.lifeorganizer.tests
+        CODE_SIGNING_ALLOWED: NO

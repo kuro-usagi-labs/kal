@@ -3,50 +3,61 @@ import SwiftUI
 
 @main
 struct KalaApp: App {
-    private let sharedModelContainer: ModelContainer
-    @State private var router = AppRouter()
+    static var schema: Schema {
+        Schema([
+            ScheduleItem.self, YouTubeSlot.self, ReminderNote.self, ActivityFeedback.self,
+            YouTubeChannel.self, SavingsGoal.self, SavingsDeposit.self, WishlistItem.self
+        ])
+    }
+
+    @State private var sharedModelContainer: ModelContainer?
+    @State private var router: AppRouter
     @State private var settings = AppSettingsStore()
 
     init() {
-        let schema = Schema([
-            ScheduleItem.self,
-            YouTubeSlot.self,
-            ReminderNote.self,
-            ActivityFeedback.self
-        ])
-
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
-        if let container = try? ModelContainer(for: schema, configurations: [configuration]) {
-            self.sharedModelContainer = container
-        } else if let fallback = try? ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        ) {
-            self.sharedModelContainer = fallback
-        } else {
-            preconditionFailure("Gagal menginisialisasi SwiftData ModelContainer untuk Kala.")
+        let router = AppRouter()
+        let store = Self.openStore()
+        _router = State(initialValue: router)
+        _sharedModelContainer = State(initialValue: store)
+        if let store {
+            NotificationService.shared.configure(modelContainer: store, router: router)
         }
-
-        _ = NotificationService.shared
     }
 
     var body: some Scene {
         WindowGroup {
-            RootTabView()
-                .environment(router)
-                .environment(settings)
-                .preferredColorScheme(settings.themePreference.colorScheme)
-                .task {
-                    NotificationService.shared.configure(
-                        modelContainer: sharedModelContainer,
-                        router: router
-                    )
-                    _ = await NotificationService.shared.requestAuthorizationIfNeeded()
-                    await NotificationService.shared.syncDailyBriefings(settings: settings)
-                    await NotificationService.shared.syncYouTubeRoutineReminders(routine: settings.youtubeRoutine)
+            Group {
+                if let sharedModelContainer {
+                    RootTabView()
+                        .environment(router)
+                        .environment(settings)
+                        .modelContainer(sharedModelContainer)
+                        .task {
+                            NotificationService.shared.configure(
+                                modelContainer: sharedModelContainer,
+                                router: router
+                            )
+                            _ = await NotificationService.shared.requestAuthorizationIfNeeded()
+                            await NotificationService.shared.syncDailyBriefings(settings: settings)
+                            await NotificationService.shared.syncYouTubeRoutineReminders(routine: settings.youtubeRoutine)
+                        }
+                } else {
+                    ContentUnavailableView {
+                        Label("Data Kala belum bisa dibuka", systemImage: "externaldrive.badge.exclamationmark")
+                    } description: {
+                        Text("Coba buka kembali penyimpanan Kala.")
+                    } actions: {
+                        Button("Coba Lagi") { sharedModelContainer = Self.openStore() }
+                            .buttonStyle(.borderedProminent)
+                    }
                 }
+            }
+            .preferredColorScheme(settings.themePreference.colorScheme)
         }
-        .modelContainer(sharedModelContainer)
+    }
+
+    private static func openStore() -> ModelContainer? {
+        let schema = Self.schema
+        return try? ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema)])
     }
 }

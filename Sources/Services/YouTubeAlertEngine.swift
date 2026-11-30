@@ -8,25 +8,7 @@ struct YouTubeAlertEngine {
         self.notificationService = notificationService
     }
 
-    func syncStatusAndAlerts(for slot: YouTubeSlot) async {
-        if slot.isPublished {
-            notificationService.cancelYouTubeAlerts(for: slot.id)
-            return
-        }
-
-        if slot.isChecklistComplete {
-            slot.status = .ready
-            notificationService.cancelYouTubePrepAlert(for: slot.id)
-            await notificationService.scheduleYouTubeAlerts(for: slot)
-            return
-        }
-
-        if slot.completedChecklistCount > 0 {
-            slot.status = .inProgress
-        } else if slot.status == .ready || slot.status == .inProgress {
-            slot.status = .draft
-        }
-
+    func syncAlerts(for slot: YouTubeSlot) async {
         await notificationService.scheduleYouTubeAlerts(for: slot)
     }
 

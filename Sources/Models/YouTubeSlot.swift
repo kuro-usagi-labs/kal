@@ -15,6 +15,7 @@ final class YouTubeSlot {
     var tagsText: String = ""
     var publishedAt: Date?
     var createdAt: Date
+    var channelID: UUID?
 
     init(
         id: UUID = UUID(),
@@ -28,7 +29,8 @@ final class YouTubeSlot {
         descriptionText: String = "",
         tagsText: String = "",
         publishedAt: Date? = nil,
-        createdAt: Date = .now
+        createdAt: Date = .now,
+        channelID: UUID? = nil
     ) {
         self.id = id
         self.videoTitle = videoTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,6 +44,7 @@ final class YouTubeSlot {
         self.tagsText = tagsText.trimmingCharacters(in: .whitespacesAndNewlines)
         self.publishedAt = publishedAt
         self.createdAt = createdAt
+        self.channelID = channelID
     }
 
     var format: VideoFormat {
@@ -59,16 +62,21 @@ final class YouTubeSlot {
     }
 
     var checklistProgress: Double {
-        guard !checklist.isEmpty else { return 0 }
+        guard !checklist.isEmpty else { return 1 }
         return Double(completedChecklistCount) / Double(checklist.count)
     }
 
     var isChecklistComplete: Bool {
-        !checklist.isEmpty && completedChecklistCount == checklist.count
+        completedChecklistCount == checklist.count
     }
 
     var isPublished: Bool {
         status == .published
+    }
+
+    func refreshChecklistStatus() {
+        guard !isPublished else { return }
+        status = isChecklistComplete ? .ready : (completedChecklistCount > 0 ? .inProgress : .draft)
     }
 
     var isPublishedOnTime: Bool {
@@ -83,6 +91,6 @@ final class YouTubeSlot {
     func isInCriticalWindow(referenceDate: Date = .now) -> Bool {
         guard !isPublished && !isChecklistComplete else { return false }
         let remaining = publishDate.timeIntervalSince(referenceDate)
-        return remaining <= 7200
+        return remaining > 0 && remaining <= 7200
     }
 }

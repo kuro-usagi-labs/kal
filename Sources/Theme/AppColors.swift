@@ -13,6 +13,7 @@ enum AppColors {
     static let textMuted = Color.adaptive(light: 0x9CA3AF, dark: 0x6B7280)
 
     static let accentPrimary = Color.adaptive(light: 0x111827, dark: 0xF9FAFB)
+    static let accentGoal = Color.adaptive(light: 0x11665C, dark: 0x65D6BB)
     static let accentYouTube = Color.adaptive(light: 0xEF4444, dark: 0xF87171)
     static let accentSuccess = Color.adaptive(light: 0x10B981, dark: 0x34D399)
     static let accentWarning = Color.adaptive(light: 0xF59E0B, dark: 0xFBBF24)

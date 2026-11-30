@@ -30,6 +30,31 @@ jobs:
       - name: Generate Xcode Project
         run: xcodegen generate
 
+      - name: Run iOS Tests
+        run: |
+          SIMULATOR_ID=$(xcrun simctl list devices available -j | python3 -c '
+          import json
+          import sys
+
+          devices = json.load(sys.stdin)["devices"]
+          ios_runtimes = [key for key in devices if ".iOS-" in key]
+          ios_runtimes.sort(key=lambda key: tuple(map(int, key.split(".iOS-")[1].split("-"))), reverse=True)
+          for runtime in ios_runtimes:
+              for device in devices[runtime]:
+                  if device["isAvailable"] and device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone simulator")
+          ')
+          xcodebuild test \
+            -project KalaApp.xcodeproj \
+            -scheme KalaApp \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -derivedDataPath build/DerivedData \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO
+
       - name: Build iOS Application (Unsigned)
         run: |
           xcodebuild clean build \

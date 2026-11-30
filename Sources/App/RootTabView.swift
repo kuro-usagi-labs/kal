@@ -7,6 +7,8 @@ import SwiftUI
 final class AppRouter {
     var selectedTab: KalaTab = .today
     var isShowingSettings = false
+    var youtubeSlotID: UUID?
+    var savingsGoalID: PersistentIdentifier?
 }
 
 struct RootTabView: View {
@@ -45,6 +47,12 @@ struct RootTabView: View {
                     Label("Refleksi", systemImage: "chart.bar.doc.horizontal")
                 }
                 .tag(KalaTab.reflection)
+
+            GoalsView()
+                .tabItem {
+                    Label("Tujuan", systemImage: "target")
+                }
+                .tag(KalaTab.goals)
         }
         .tint(AppColors.accentPrimary)
         .onChange(of: router.selectedTab) { _, _ in
@@ -57,8 +65,12 @@ struct RootTabView: View {
 }
 
 #Preview {
-    let schema = Schema([ScheduleItem.self, YouTubeSlot.self, ReminderNote.self, ActivityFeedback.self])
-    let container = try? ModelContainer(for: schema, configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+    let schema = KalaApp.schema
+    let container = try? ModelContainer(
+        for: schema,
+        configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+    )
+
     Group {
         if let container {
             RootTabView()

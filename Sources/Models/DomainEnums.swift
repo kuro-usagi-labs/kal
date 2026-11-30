@@ -245,4 +245,5 @@ enum KalaTab: Int, Hashable, CaseIterable, Sendable {
     case youtube = 1
     case notes = 2
     case reflection = 3
+    case goals = 4
 }
