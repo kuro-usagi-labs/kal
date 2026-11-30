@@ -165,7 +165,7 @@ final class KalaPersistenceTests: XCTestCase {
         try context.save()
     }
 
-    private enum Legacy {
+    enum Legacy {
         @Model
         final class YouTubeSlot {
             @Attribute(.unique) var id: UUID
