@@ -50,4 +50,6 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.kala.lifeorganizer.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Kala.app/Kala"
+        BUNDLE_LOADER: "$(TEST_HOST)"
         CODE_SIGNING_ALLOWED: NO
